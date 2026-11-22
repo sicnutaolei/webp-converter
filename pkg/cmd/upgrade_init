@@ -1,0 +1,8 @@
+#!/bin/bash
+### 升级前：停止正在运行的旧版本进程。
+
+if [ -x "$(dirname "$0")/main" ]; then
+    "$(dirname "$0")/main" stop >/dev/null 2>&1
+fi
+
+exit 0

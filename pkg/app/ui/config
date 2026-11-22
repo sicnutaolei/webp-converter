@@ -1,0 +1,13 @@
+{
+    ".url": {
+        "webpconverter.Application": {
+            "title": "{display_name}",
+            "icon": "images/icon_{0}.png",
+            "type": "iframe",
+            "protocol": "http",
+            "port": "17890",
+            "url": "/",
+            "allUsers": false
+        }
+    }
+}

@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<base href="./">
+<title>WebP 批量转换</title>
+<link rel="icon" href="favicon.png" type="image/png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">
+        <svg viewBox="0 0 48 48" width="34" height="34">
+          <defs>
+            <linearGradient id="lg" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#4f8cff"/>
+              <stop offset="1" stop-color="#22c8a8"/>
+            </linearGradient>
+          </defs>
+          <rect x="3" y="3" width="42" height="42" rx="12" fill="url(#lg)"/>
+          <path d="M12 32l7-9 5 6 4-4 8 7z" fill="#fff" opacity=".95"/>
+          <circle cx="17" cy="16.5" r="3.2" fill="#fff" opacity=".95"/>
+        </svg>
+      </div>
+      <div class="brand-text">
+        <h1>WebP 批量转换</h1>
+        <p>高速、高质量地把目录内的图片批量转成 WebP</p>
+      </div>
+    </div>
+    <div class="status-pill" id="statusPill"><span class="dot"></span><span id="statusText">空闲</span></div>
+  </header>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>源目录</h2>
+      <span class="sub" id="cwebpInfo"></span>
+    </div>
+    <div class="input-row">
+      <div class="field grow">
+        <input id="dir" type="text" spellcheck="false" placeholder="选择或输入要转换的目录，例如 /vol1/1000/Photos">
+      </div>
+      <button class="btn ghost" id="browseBtn" type="button">
+        <svg viewBox="0 0 24 24" class="ic"><path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6z"/></svg>
+        浏览
+      </button>
+      <button class="btn ghost" id="scanBtn" type="button">扫描</button>
+    </div>
+    <div class="roots" id="roots"></div>
+    <div class="note" id="dirNote"></div>
+  </section>
+
+  <div class="grid2">
+    <section class="card">
+      <div class="card-head"><h2>转换参数</h2></div>
+
+      <div class="field">
+        <div class="label-row">
+          <label for="quality">质量</label>
+          <span class="value-badge" id="qualityVal">82</span>
+        </div>
+        <input id="quality" type="range" min="0" max="100" step="1" value="82">
+        <div class="scale"><span>0 极小</span><span>82 推荐</span><span>100 最大</span></div>
+      </div>
+
+      <div class="field">
+        <div class="label-row">
+          <label for="method">编码强度（方法）</label>
+          <span class="value-badge" id="methodVal">4 · 均衡</span>
+        </div>
+        <input id="method" type="range" min="0" max="6" step="1" value="4">
+        <div class="scale"><span>0 最快</span><span>4 均衡</span><span>6 最佳</span></div>
+      </div>
+
+      <div class="field">
+        <div class="label-row">
+          <label for="threads">并行线程</label>
+          <span class="value-badge" id="threadsVal">4</span>
+        </div>
+        <div class="thread-row">
+          <input id="threads" type="range" min="1" max="32" step="1" value="4">
+          <input id="threadsNum" type="number" min="1" max="64" value="4">
+        </div>
+        <div class="scale"><span>1</span><span id="cpuHint"></span><span id="threadMax">32</span></div>
+      </div>
+
+      <div class="switches">
+        <label class="switch"><input type="checkbox" id="recursive" checked><span class="track"></span><span class="sw-text">包含子目录</span></label>
+        <label class="switch"><input type="checkbox" id="sharpYuv" checked><span class="track"></span><span class="sw-text">智能色度（更准的颜色）</span></label>
+        <label class="switch"><input type="checkbox" id="keepMetadata" checked><span class="track"></span><span class="sw-text">保留 EXIF / ICC</span></label>
+        <label class="switch"><input type="checkbox" id="preserveMtime" checked><span class="track"></span><span class="sw-text">保留修改时间</span></label>
+        <label class="switch"><input type="checkbox" id="multiThreadPerImage"><span class="track"></span><span class="sw-text">单张图片多线程（线程少时更快）</span></label>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>输出</h2></div>
+
+      <div class="seg" id="outputMode">
+        <button type="button" data-mode="same" class="active">原目录生成</button>
+        <button type="button" data-mode="custom">输出到指定目录</button>
+      </div>
+
+      <div class="field" id="outDirField" hidden>
+        <div class="input-row">
+          <input id="outputDir" type="text" spellcheck="false" placeholder="输出目录，例如 /vol1/1000/WebP">
+          <button class="btn ghost" id="browseOutBtn" type="button">浏览</button>
+        </div>
+        <div class="note">保持源目录结构；源文件仍保留在原处。</div>
+      </div>
+
+      <div class="field">
+        <div class="label-row">
+          <label for="maxEdge">最大边长（像素，0 = 不缩放）</label>
+          <span class="value-badge" id="maxEdgeVal">不缩放</span>
+        </div>
+        <input id="maxEdge" type="range" min="0" max="8000" step="100" value="0">
+      </div>
+
+      <div class="switches">
+        <label class="switch"><input type="checkbox" id="lossless"><span class="track"></span><span class="sw-text">无损模式（体积较大，画质完全保留）</span></label>
+        <label class="switch"><input type="checkbox" id="overwrite"><span class="track"></span><span class="sw-text">覆盖已存在的 .webp</span></label>
+        <label class="switch danger"><input type="checkbox" id="deleteOriginal"><span class="track"></span><span class="sw-text">转换成功后删除原图（谨慎）</span></label>
+      </div>
+
+      <div class="formats">支持：JPG · PNG · TIFF · GIF</div>
+    </section>
+  </div>
+
+  <section class="card progress-card">
+    <div class="progress-head">
+      <div>
+        <h2>转换进度</h2>
+        <div class="progress-sub" id="progressSub">等待开始</div>
+      </div>
+      <div class="actions">
+        <button class="btn primary" id="startBtn" type="button">开始转换</button>
+        <button class="btn danger-ghost" id="cancelBtn" type="button" hidden>停止</button>
+      </div>
+    </div>
+
+    <div class="bar"><div class="bar-fill" id="barFill"></div></div>
+
+    <div class="stats">
+      <div class="stat"><div class="k">已处理</div><div class="v" id="stDone">0</div><div class="s" id="stTotal">/ 0</div></div>
+      <div class="stat"><div class="k">成功</div><div class="v ok" id="stOk">0</div><div class="s">张</div></div>
+      <div class="stat"><div class="k">跳过</div><div class="v" id="stSkip">0</div><div class="s">张</div></div>
+      <div class="stat"><div class="k">失败</div><div class="v bad" id="stFail">0</div><div class="s">张</div></div>
+      <div class="stat"><div class="k">速度</div><div class="v" id="stSpeed">—</div><div class="s" id="stEta"></div></div>
+      <div class="stat"><div class="k">体积</div><div class="v" id="stSize">—</div><div class="s" id="stSaved"></div></div>
+    </div>
+
+    <div class="active" id="activeFiles"></div>
+  </section>
+
+  <section class="card log-card">
+    <div class="card-head"><h2>日志</h2><button class="btn tiny ghost" id="clearLog" type="button">清空显示</button></div>
+    <div class="log" id="log"></div>
+  </section>
+
+  <details class="card help">
+    <summary><h2>使用说明</h2></summary>
+    <ol>
+      <li><b>先授权目录</b>：在「应用设置 → 授权目录」中添加要转换的文件夹，应用才能读写这些位置。</li>
+      <li><b>选择源目录</b>：点击「浏览」逐级进入，或直接粘贴绝对路径（如 <code>/vol1/1000/Photos</code>）。</li>
+      <li><b>调参数</b>：质量 82 左右适合照片；编码强度 4 兼顾速度与体积，追求最小体积可用 6（更慢）。线程数建议等于 CPU 核心数。</li>
+      <li><b>开始转换</b>：默认在图片旁边生成同名 <code>.webp</code>，原图保留；也可以输出到独立目录。任务可随时停止。</li>
+    </ol>
+    <p class="help-note">支持的输入格式：JPG、PNG、TIFF、GIF（动图）。HEIC/HEIF 需要先在相册中导出为 JPG。编码器为 libwebp，画质与官方 cwebp 一致。</p>
+  </details>
+
+  <footer class="foot">
+    <span id="footVer"></span>
+    <span>目录需先在「应用设置 → 授权目录」中授权</span>
+  </footer>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<dialog id="picker" class="picker">
+  <div class="picker-head">
+    <button class="icon-btn" id="pickUp" type="button" title="上一级">
+      <svg viewBox="0 0 24 24" class="ic"><path d="M15 18l-6-6 6-6"/></svg>
+    </button>
+    <div class="picker-path" id="pickPath">/</div>
+    <button class="icon-btn" id="pickClose" type="button" title="关闭">
+      <svg viewBox="0 0 24 24" class="ic"><path d="M18 6L6 18M6 6l12 12"/></svg>
+    </button>
+  </div>
+  <div class="picker-roots" id="pickRoots"></div>
+  <div class="picker-list" id="pickList"></div>
+  <div class="picker-foot">
+    <button class="btn ghost" id="pickCancel" type="button">取消</button>
+    <button class="btn primary" id="pickChoose" type="button">选择此目录</button>
+  </div>
+</dialog>
+
+<script src="app.js"></script>
+</body>
+</html>

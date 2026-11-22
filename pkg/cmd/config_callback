@@ -1,0 +1,9 @@
+#!/bin/bash
+### 配置变更后：授权目录发生变化时，重启服务以刷新可见目录。
+
+if [ -x "$(dirname "$0")/main" ]; then
+    "$(dirname "$0")/main" stop >/dev/null 2>&1
+    "$(dirname "$0")/main" start >/dev/null 2>&1
+fi
+
+exit 0

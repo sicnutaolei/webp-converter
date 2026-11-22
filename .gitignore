@@ -1,0 +1,17 @@
+# 构建产物
+build/
+dist/
+*.fpk
+
+# Go 工具链与缓存（构建期依赖，不进仓库）
+tools/go/
+tools/gocache/
+tools/gopath/
+tools/debroot/
+tools/debs/
+tools/fnpack.exe
+tools/fnpack
+
+# 本地配置
+*.local
+.DS_Store

@@ -1,0 +1,8 @@
+#!/bin/bash
+### 卸载前：停止应用进程，保留用户数据目录。
+
+if [ -x "$(dirname "$0")/main" ]; then
+    "$(dirname "$0")/main" stop >/dev/null 2>&1
+fi
+
+exit 0

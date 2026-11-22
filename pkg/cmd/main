@@ -1,0 +1,153 @@
+#!/bin/bash
+# WebP 批量转换 —— 应用生命周期脚本
+# start | stop | status
+
+APP_DIR="${TRIM_APPDEST:-$(cd "$(dirname "$0")/.." && pwd)/target}"
+PKGVAR="${TRIM_PKGVAR:-$APP_DIR/../var}"
+PORT="${TRIM_SERVICE_PORT:-17890}"
+LOG_FILE="$PKGVAR/info.log"
+PID_FILE="$PKGVAR/app.pid"
+ERR_FILE="${TRIM_TEMP_LOGFILE:-$PKGVAR/error.log}"
+
+log_msg() {
+    echo "$(date '+%Y-%m-%d %H:%M:%S') - $*" >> "$LOG_FILE"
+}
+
+die() {
+    log_msg "ERROR: $*"
+    echo "$*" > "$ERR_FILE" 2>/dev/null
+    exit 1
+}
+
+arch_name() {
+    case "$(uname -m)" in
+        x86_64|amd64)   echo "linux-amd64" ;;
+        aarch64|arm64)  echo "linux-arm64" ;;
+        *)              echo "" ;;
+    esac
+}
+
+check_process() {
+    local pid="$1"
+    [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null
+}
+
+read_pid() {
+    [ -r "$PID_FILE" ] && head -n 1 "$PID_FILE" | tr -d '[:space:]'
+}
+
+status() {
+    local pid
+    pid="$(read_pid)"
+    if [ -n "$pid" ] && check_process "$pid"; then
+        return 0
+    fi
+    rm -f "$PID_FILE"
+    return 1
+}
+
+prepare_bin() {
+    local arch bin_dir
+    arch="$(arch_name)"
+    if [ -z "$arch" ]; then
+        die "不支持的 CPU 架构：$(uname -m)"
+    fi
+    bin_dir="$APP_DIR/bin/$arch"
+    [ -d "$bin_dir" ] || die "缺少运行文件：$bin_dir"
+
+    # 安装包解压后可能丢失可执行位，启动前统一补齐。
+    chmod 755 "$bin_dir/webp-converter" 2>/dev/null
+    chmod 755 "$bin_dir/cwebp" "$bin_dir/gif2webp" 2>/dev/null
+    if [ -d "$bin_dir/lib" ]; then
+        chmod 644 "$bin_dir"/lib/*.so* 2>/dev/null
+    fi
+    [ -x "$bin_dir/webp-converter" ] || die "webp-converter 不可执行：$bin_dir/webp-converter"
+    [ -x "$bin_dir/cwebp" ] || die "缺少 cwebp 编码器：$bin_dir/cwebp"
+    echo "$bin_dir"
+}
+
+start_process() {
+    if status; then
+        return 0
+    fi
+    mkdir -p "$PKGVAR" 2>/dev/null
+    local bin_dir
+    bin_dir="$(prepare_bin)" || exit 1
+
+    rm -f "$PID_FILE"
+    log_msg "Starting webp-converter from $bin_dir (port $PORT)"
+
+    export LD_LIBRARY_PATH="$bin_dir/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+    export CWEBP="$bin_dir/cwebp"
+    export GIF2WEBP="$bin_dir/gif2webp"
+    export WEBP_CONVERTER_PORT="$PORT"
+
+    cd "$bin_dir" || exit 1
+    if command -v setsid >/dev/null 2>&1; then
+        setsid "$bin_dir/webp-converter" >> "$LOG_FILE" 2>&1 &
+    else
+        "$bin_dir/webp-converter" >> "$LOG_FILE" 2>&1 &
+    fi
+
+    # 服务进程会自己写入 PID 文件，这里等待它出现并确认存活。
+    local i=0 pid=""
+    while [ $i -lt 50 ]; do
+        sleep 0.2
+        pid="$(read_pid)"
+        if [ -n "$pid" ] && check_process "$pid"; then
+            log_msg "Started, pid=$pid"
+            return 0
+        fi
+        i=$((i + 1))
+    done
+
+    local tail_msg
+    tail_msg="$(tail -n 5 "$LOG_FILE" 2>/dev/null)"
+    die "应用启动失败（端口 $PORT 可能已被占用）。$tail_msg"
+}
+
+stop_process() {
+    log_msg "Stopping webp-converter ..."
+    local pid
+    pid="$(read_pid)"
+    if [ -z "$pid" ] || ! check_process "$pid"; then
+        rm -f "$PID_FILE"
+        return 0
+    fi
+
+    # 服务由 setsid 启动，PID 即进程组 ID；结束整组避免残留 cwebp 子进程。
+    kill -TERM -"$pid" 2>/dev/null || kill -TERM "$pid" 2>/dev/null
+
+    local count=0
+    while check_process "$pid" && [ $count -lt 15 ]; do
+        sleep 1
+        count=$((count + 1))
+    done
+    if check_process "$pid"; then
+        kill -KILL -"$pid" 2>/dev/null || kill -KILL "$pid" 2>/dev/null
+        sleep 1
+    fi
+    rm -f "$PID_FILE"
+    log_msg "Stopped"
+    return 0
+}
+
+case "$1" in
+    start)
+        start_process
+        ;;
+    stop)
+        stop_process
+        ;;
+    status)
+        if status; then
+            exit 0
+        else
+            exit 3
+        fi
+        ;;
+    *)
+        echo "usage: $0 {start|stop|status}" >&2
+        exit 1
+        ;;
+esac
