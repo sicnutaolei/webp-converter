@@ -19,7 +19,7 @@ libwebp 1.5.0 编码器，不依赖系统安装任何运行时。
 
 ## 安装
 
-1. 下载 `dist/webpconverter_1.0.0_x86.fpk`（x86 设备）或 `webpconverter_1.0.0_arm.fpk`（ARM 设备）
+1. 下载 `dist/webpconverter_1.0.1_x86.fpk`（x86 设备）或 `webpconverter_1.0.1_arm.fpk`（ARM 设备）
 2. 飞牛 fnOS → 应用中心 → 手动安装，选择对应的 `.fpk`
 3. 安装完成后打开应用（桌面图标或应用中心卡片）
 
@@ -69,7 +69,17 @@ libwebp 1.5.0 编码器，不依赖系统安装任何运行时。
 
 ## 从源码构建
 
-环境：Windows / Linux / macOS，Python 3.9+。
+环境：Windows / Linux / macOS，Python 3.9+，Go 1.22+，fnpack 1.3.4。
+
+首次构建需要先准备两个构建期依赖（都不进仓库、不进应用包）：
+
+```bash
+python tools/fetch_debroot.py   # 从 Debian 官方源下载 libwebp 1.5 及依赖库到 tools/debroot/
+# fnpack 从 https://developer.fnnas.com/docs/cli/fnpack/ 下载对应平台版本，
+# 放到 tools/fnpack（Windows 为 tools/fnpack.exe）；若已在 PATH 中也可直接使用
+```
+
+然后构建：
 
 ```bash
 python build.py          # 构建 x86 + ARM 两个包
@@ -78,10 +88,10 @@ python build.py x86      # 只构建 x86
 
 构建产物在 `dist/`。脚本会：
 
-1. 用 `tools/go` 交叉编译 Linux 静态二进制（`CGO_ENABLED=0`，无运行时依赖）
+1. 交叉编译 Linux 静态二进制（`CGO_ENABLED=0`，无运行时依赖）；优先用 `tools/go`，否则用 PATH 中的 `go`
 2. 从 `tools/debroot` 取 libwebp 1.5.0 及其依赖库，按 SONAME 放入包内
 3. 校验动态库依赖闭包（缺失会直接报错）
-4. 调用 `tools/fnpack.exe` 打包为 `.fpk`
+4. 调用 `fnpack build --nosign` 打包为 `.fpk`；有开发者证书时可设 `FNPACK_EXTRA_ARGS=""` 并自行导入证书
 
 `tools/` 下的 Go 工具链、fnpack 与 Debian 软件包属于构建期依赖，不进入应用包。
 

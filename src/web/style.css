@@ -234,6 +234,24 @@ input[type=range]::-moz-range-thumb {
 .note.warn { color: var(--warn); }
 .note.err { color: var(--bad); }
 
+.update-banner {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 14px;
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  background: var(--accent-soft);
+  color: var(--text);
+  font-size: 13px;
+}
+.update-banner a {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+.update-banner a:hover { text-decoration: underline; }
+
 /* ---------- switches ---------- */
 .switches { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
 .switch {

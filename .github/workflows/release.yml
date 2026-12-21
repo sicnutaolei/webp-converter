@@ -1,0 +1,42 @@
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+
+      - name: 下载 fnpack（飞牛官方）
+        run: |
+          curl -fsSL -o tools/fnpack https://static2.fnnas.com/fnpack/fnpack-1.3.4-linux-amd64
+          chmod +x tools/fnpack
+          tools/fnpack --help
+
+      - name: 下载 libwebp 运行库（Debian bookworm + backports）
+        run: python tools/fetch_debroot.py
+
+      - name: 构建 x86 与 ARM 安装包
+        run: python build.py
+
+      - name: 列出构建产物
+        run: ls -la dist/
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.fpk
+          generate_release_notes: true

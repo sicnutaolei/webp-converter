@@ -72,7 +72,7 @@ func main() {
 		HomeDir:  env("TRIM_PKGHOME", ""),
 		TmpDir:   env("TRIM_PKGTMP", os.TempDir()),
 		ShareDir: env("TRIM_APPDEST", exeDir),
-		Version:  env("TRIM_APPVER", "1.0.0"),
+		Version:  env("TRIM_APPVER", "1.0.1"),
 	}
 
 	// cwebp 与 gif2webp 与可执行文件位于同一目录。
@@ -110,6 +110,10 @@ func main() {
 	}
 	app.cwebpVer = app.probeCWebP()
 
+	// 版本检查在后台进行，10 秒后首次执行，失败只写调试日志。
+	updater := newUpdateChecker(cfg.Version, cfg.VarDir)
+	updater.Start()
+
 	log.Printf("webp-converter %s starting on port %s", cfg.Version, cfg.Port)
 	log.Printf("cwebp: %q (%s)", cfg.CWebP, app.cwebpVer)
 	log.Printf("allowed roots: %v", app.rootPaths())
@@ -123,6 +127,7 @@ func main() {
 	mux.HandleFunc("/api/browse", app.handleBrowse)
 	mux.HandleFunc("/api/roots", app.handleRoots)
 	mux.HandleFunc("/api/health", app.handleHealth)
+	mux.Handle("/api/update/check", updater)
 	mux.Handle("/", app.staticHandler())
 
 	srv := &http.Server{

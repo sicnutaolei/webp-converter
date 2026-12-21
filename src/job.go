@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/sha1"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"image"
@@ -16,6 +18,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 )
 
 // LogEntry 是进度面板中的一行日志。
@@ -360,7 +363,17 @@ func (m *JobManager) convert(ctx context.Context, run *jobRun, s Settings, file 
 		return convResult{kind: resFailed, bytesIn: st.Size()}, err
 	}
 
-	tmp := outPath + fmt.Sprintf(".tmp%d", time.Now().UnixNano())
+	// 临时名由系统生成固定短名，不继承原文件名长度，避免超长名叠加后缀后创建失败。
+	tmpFile, err := os.CreateTemp(filepath.Dir(outPath), "webpconv_*.tmp")
+	if err != nil {
+		return convResult{kind: resFailed, bytesIn: st.Size()}, err
+	}
+	tmp := tmpFile.Name()
+	if err := tmpFile.Close(); err != nil {
+		_ = os.Remove(tmp)
+		return convResult{kind: resFailed, bytesIn: st.Size()}, err
+	}
+	_ = os.Chmod(tmp, 0o644)
 	defer os.Remove(tmp)
 
 	cctx, cancel := context.WithTimeout(ctx, 20*time.Minute)
@@ -396,15 +409,73 @@ func (m *JobManager) convert(ctx context.Context, run *jobRun, s Settings, file 
 }
 
 func (m *JobManager) outputPath(s Settings, file string) string {
-	base := strings.TrimSuffix(filepath.Base(file), filepath.Ext(file)) + ".webp"
-	if s.OutputMode != "custom" || s.OutputDir == "" {
-		return filepath.Join(filepath.Dir(file), base)
+	var dir string
+	if s.OutputMode == "custom" && s.OutputDir != "" {
+		rel, err := filepath.Rel(s.Dir, file)
+		if err != nil {
+			return ""
+		}
+		dir = filepath.Join(s.OutputDir, filepath.Dir(rel))
+	} else {
+		dir = filepath.Dir(file)
 	}
-	rel, err := filepath.Rel(s.Dir, file)
-	if err != nil {
-		return ""
+	return filepath.Join(dir, safeOutputName(dir, filepath.Base(file)))
+}
+
+// maxOutputNameBytes 为单文件名保留安全余量，低于 Linux 的 255 字节上限。
+// 这样临时文件、去重后缀都不会把文件名顶到上限之外。
+const maxOutputNameBytes = 200
+
+// safeOutputName 返回可直接写入 baseDir 的安全输出文件名。
+// 短名原样返回；超长名改用 webpconv_<hash>_<前缀>.webp，按 UTF-8 rune 边界截断，
+// 并在目标已存在时追加 _1、_2……，全程保证总字节数不超过 maxOutputNameBytes。
+func safeOutputName(baseDir, originalName string) string {
+	stem := strings.TrimSuffix(originalName, filepath.Ext(originalName))
+	plain := stem + ".webp"
+	if len([]byte(plain)) <= maxOutputNameBytes {
+		return plain
 	}
-	return filepath.Join(s.OutputDir, filepath.Dir(rel), base)
+
+	sum := sha1.Sum([]byte(originalName))
+	hash := hex.EncodeToString(sum[:])[:8]
+	for i := 0; i < 10000; i++ {
+		cand := truncatedOutputName(stem, hash, i)
+		if _, err := os.Stat(filepath.Join(baseDir, cand)); err != nil {
+			return cand
+		}
+	}
+	return truncatedOutputName(stem, hash, 10000)
+}
+
+// truncatedOutputName 构造带 hash 前缀的截断输出名。counter 为 0 时无冲突后缀。
+func truncatedOutputName(stem, hash string, counter int) string {
+	head := "webpconv_" + hash + "_"
+	tail := ".webp"
+	if counter > 0 {
+		tail = fmt.Sprintf("_%d.webp", counter)
+	}
+	budget := maxOutputNameBytes - len(head) - len(tail)
+	if budget < 0 {
+		budget = 0
+	}
+	return head + truncateUTF8(stem, budget) + tail
+}
+
+// truncateUTF8 按 rune 边界截断，绝不切出半个 UTF-8 字符。
+func truncateUTF8(s string, maxBytes int) string {
+	if len(s) <= maxBytes {
+		return s
+	}
+	b := []byte(s)
+	n := 0
+	for n < len(b) {
+		_, size := utf8.DecodeRune(b[n:])
+		if n+size > maxBytes {
+			break
+		}
+		n += size
+	}
+	return string(b[:n])
 }
 
 func (m *JobManager) runCWebP(ctx context.Context, s Settings, in, out string, size int64) error {

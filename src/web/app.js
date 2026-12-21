@@ -523,6 +523,24 @@ function bind() {
   });
 }
 
+async function checkUpdate() {
+  try {
+    const res = await fetch(API + 'update/check', { cache: 'no-store' });
+    if (!res.ok) return;
+    const d = await res.json();
+    if (!d || !d.has_update) return;
+    const banner = $('updateBanner');
+    if (!banner) return;
+    $('updateText').textContent = '发现新版本 ' + d.latest + '，';
+    const link = $('updateLink');
+    link.href = d.html_url || '#';
+    banner.hidden = false;
+  } catch (e) {
+    /* 更新检查失败时保持提示条隐藏，不打扰用户 */
+  }
+}
+
 bind();
 poll();
 setInterval(poll, 900);
+checkUpdate();

@@ -19,10 +19,18 @@ PKG = os.path.join(ROOT, "pkg")
 BUILD = os.path.join(ROOT, "build")
 DIST = os.path.join(ROOT, "dist")
 DEBROOT = os.path.join(TOOLS, "debroot")
-GO = os.path.join(TOOLS, "go", "bin", "go.exe" if os.name == "nt" else "go")
-FNPACK = os.path.join(TOOLS, "fnpack.exe" if os.name == "nt" else "fnpack")
+def _tool(local_path, name):
+    """优先使用 tools/ 内自带工具，缺失时回退到 PATH（便于 CI 与本机 Go 工具链）。"""
+    return local_path if os.path.isfile(local_path) else (shutil.which(name) or local_path)
 
-VERSION = "1.0.0"
+
+GO = _tool(os.path.join(TOOLS, "go", "bin", "go.exe" if os.name == "nt" else "go"), "go")
+FNPACK = _tool(os.path.join(TOOLS, "fnpack.exe" if os.name == "nt" else "fnpack"), "fnpack")
+
+# CI 没有开发者证书，默认打无签名包；有证书时可置空并用 fnpack cert import。
+FNPACK_EXTRA_ARGS = [a for a in os.environ.get("FNPACK_EXTRA_ARGS", "--nosign").split() if a]
+
+VERSION = "1.0.1"
 MAINTAINER = "fnOS 社区"
 
 TARGETS = {
@@ -228,7 +236,7 @@ def stage(target_key):
 
 def build_fpk(target_key, stage_dir):
     os.makedirs(DIST, exist_ok=True)
-    subprocess.run([FNPACK, "build", "--directory", stage_dir], cwd=DIST, check=True)
+    subprocess.run([FNPACK, "build"] + FNPACK_EXTRA_ARGS + ["--directory", stage_dir], cwd=DIST, check=True)
     src = os.path.join(DIST, "webpconverter.fpk")
     dst = os.path.join(DIST, "webpconverter_%s_%s.fpk" % (VERSION, target_key))
     if os.path.exists(src):
